@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BriefReady</title>
+<meta name="description" content="Paste a client's project request. BriefReady separates what is confirmed from what is unclear or missing, quotes the client's words, and drafts the brief and the questions to send back. Use it on the web or connect it to Claude.">
+<meta property="og:title" content="BriefReady">
+<meta property="og:description" content="Know what the client actually asked for.">
+<meta property="og:image" content="/img/icarus.jpg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet and exact, after Linear's homepage. IDEA: a marked-up proof; every claim points back to the client's words.
+   PICTURE: the live tool reading a request, then three Lewis Hine photographs of people building from a plan.
+   COLOUR: black and white only. TYPE: Geist light for display, Inter for text.
+   LAYOUT: headline and product frame; a band of vague words; photo statement; labels beside a portrait; feature grid; two ways in; closing photo. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff);--mut:light-dark(#6b6b6b,#8f8f8f);--line:light-dark(#e8e8e8,#1f1f1f);--soft:light-dark(#fafafa,#0a0a0a);--tint:light-dark(#f2f2f2,#181818);--disp:Geist,Inter,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{margin:0;font-family:var(--disp);font-weight:400;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+p{margin:0}
+img{max-width:100%;display:block}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 max(24px,4vw)}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);font-weight:500;font-size:15px;white-space:nowrap;background:var(--bg);transition:background .15s,opacity .15s}
+.btn:hover{background:var(--tint)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.pri:hover{opacity:.85}
+.btn.sm{min-height:34px;padding:0 14px;font-size:14px}
+.arrow::after{content:"→";transition:transform .15s}
+.arrow:hover::after{transform:translateX(3px)}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:14px;color:var(--mut);margin-bottom:20px}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.lede{font-size:clamp(17px,1.5vw,19px);line-height:1.55;color:var(--mut);max-width:50ch}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:saturate(1.2) blur(14px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:36px;min-height:72px}
+.brand{display:flex;align-items:center;gap:10px;font:500 17px/1 var(--disp);letter-spacing:-.02em}
+.brand img{width:20px;height:20px}
+.links{display:flex;gap:28px;font-size:14px;color:var(--mut);margin-right:auto}
+.links a:hover{color:var(--ink)}
+
+/* hero */
+.hero{padding:clamp(96px,14vw,176px) 0 96px}
+.hero h1{font-size:clamp(46px,7.4vw,92px);font-weight:300;max-width:12.5ch}
+.hero .lede{margin-top:36px}
+.cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:48px}
+
+/* product frame */
+.frame{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg);box-shadow:0 1px 0 var(--line),0 30px 80px -40px rgba(0,0,0,.25)}
+.fbar{display:flex;align-items:center;gap:8px;padding:0 16px 0 22px;min-height:54px;border-bottom:1px solid var(--line);background:var(--soft);overflow-x:auto}
+.dots{display:flex;gap:6px;margin-right:12px}.dots i{width:10px;height:10px;border-radius:50%;border:1px solid var(--line);background:var(--bg)}
+.fbar b{font-weight:500;font-size:13px;color:var(--mut);margin-right:auto;white-space:nowrap}
+#demoTabs{display:flex;flex:none;gap:2px}
+.fbar button{flex:none;border:0;background:none;padding:0 12px;min-height:30px;border-radius:999px;font-size:13px;color:var(--mut)}
+.fbar button:hover{color:var(--ink)}
+.fbar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fbody{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.src{padding:44px;border-right:1px solid var(--line)}
+.lbl{display:block;font-size:13px;color:var(--mut);margin-bottom:22px}
+.src p{font-size:18px;line-height:1.9}
+mark{background:none;color:inherit;padding:1px 0}
+mark.c{background:var(--tint);box-shadow:inset 0 -1.5px 0 var(--ink)}
+mark.u{text-decoration:underline dotted 1.5px;text-underline-offset:5px}
+mark.o{text-decoration:line-through;text-decoration-color:var(--mut)}
+.res{padding:44px 0 20px}
+.res .lbl{padding:0 44px}
+.score{display:flex;align-items:baseline;gap:12px;padding:0 44px 32px;font:300 56px/1 var(--disp);letter-spacing:-.05em}
+.score span{font:500 14px/1 Inter,sans-serif;letter-spacing:0;color:var(--mut)}
+.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rows li{display:grid;grid-template-columns:14px 10.5em minmax(0,1fr);gap:18px;align-items:center;min-height:54px;padding:0 44px;border-bottom:1px solid var(--line);font-size:14px}
+.rows li:last-child{border-bottom:0}
+.rows b{font-weight:500;white-space:nowrap}
+.rows span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si{width:14px;height:14px;flex:none}
+.si.c circle{fill:var(--ink)}.si.c path{fill:none;stroke:var(--bg);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.si.u circle{fill:none;stroke:var(--ink);stroke-width:1.4}.si.u path{fill:var(--ink)}
+.si.m circle{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-dasharray:2.2 2}
+
+/* vague words band */
+.words{padding:clamp(104px,11vw,152px) 0 0}
+.words p{font-size:14px;color:var(--mut);margin-bottom:32px}
+.words ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:20px 48px;font:300 clamp(24px,3vw,34px)/1.2 var(--disp);letter-spacing:-.03em;color:var(--mut)}
+.words li{text-decoration:underline dotted 1.5px;text-underline-offset:8px;text-decoration-color:var(--ink)}
+
+/* sections */
+section.band{padding:clamp(96px,11vw,152px) 0 0}
+.band h2{font-size:clamp(34px,4.6vw,58px);max-width:16ch}
+.band .lede{margin-top:28px}
+figure{margin:0}
+figure img{width:100%;height:auto;border-radius:14px;filter:grayscale(1)}
+figcaption{margin-top:16px;font-size:13px;color:var(--mut)}
+.wide img{aspect-ratio:21/9;object-fit:cover;object-position:50% 38%}
+.state{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 80px;margin-top:72px;align-items:start}
+.state p{color:var(--mut);font-size:17px;max-width:46ch}
+.split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(40px,6vw,96px);align-items:center}
+.labels{list-style:none;margin:56px 0 0;padding:0;border-top:1px solid var(--line)}
+.labels li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:20px;padding:30px 0;border-bottom:1px solid var(--line)}
+.labels .si{width:22px;height:22px;margin-top:2px}
+.labels h3{font-size:22px;letter-spacing:-.02em;margin-bottom:8px}
+.labels p{color:var(--mut)}
+.portrait img{aspect-ratio:4/5;object-fit:cover;object-position:50% 40%}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:clamp(96px,10vw,136px);border-top:1px solid var(--line)}
+.grid4 div{padding:36px 36px 0 0}
+.grid4 div+div{padding-left:36px;border-left:1px solid var(--line)}
+.grid4 h3{font:500 16px/1.3 Inter,sans-serif;letter-spacing:0;margin-bottom:12px}
+.grid4 p{color:var(--mut);font-size:15px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:72px}
+.card{border:1px solid var(--line);border-radius:16px;padding:48px;display:flex;flex-direction:column;gap:24px;background:var(--bg)}
+.card h3{font-size:30px;letter-spacing:-.03em}
+.card p{color:var(--mut)}
+.card .grow{flex:1}
+.code{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:6px 6px 6px 14px}
+.code code{flex:1;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;white-space:nowrap;padding:6px 0}
+.steps{margin:0;padding-left:20px;color:var(--mut);font-size:15px}
+.steps li{margin:10px 0}
+.steps b{color:var(--ink);font-weight:500}
+.steps span{overflow-wrap:anywhere}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools span{font:13px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:99px;padding:7px 11px}
+.close{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(40px,6vw,96px);align-items:end;padding-bottom:clamp(96px,11vw,152px)}
+.close img{aspect-ratio:5/4;object-fit:cover}
+.close h2{font-size:clamp(34px,4.4vw,56px);max-width:12ch}
+.close .cta{margin-top:40px}
+footer{border-top:1px solid var(--line);padding:72px 0 88px;font-size:14px;color:var(--mut)}
+.fcols{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:40px}
+.fcols h4{margin:0 0 14px;font-size:14px;font-weight:500;color:var(--ink)}
+.fcols a{display:block;margin:12px 0}
+.fcols a:hover{color:var(--ink)}
+.fcols .brand{display:flex;color:var(--ink);margin:0 0 14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:500;font-size:14px;opacity:0;transition:.18s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:900px){.fbody,.state,.split,.two,.close{grid-template-columns:1fr}.src{border-right:0;border-bottom:1px solid var(--line)}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.grid4 div:nth-child(3){padding-left:0;border-left:0}.grid4 div{padding-bottom:36px}.links{display:none}.portrait{max-width:440px}.fcols{grid-template-columns:1fr 1fr}.nav .wrap{justify-content:space-between}}
+@media(max-width:600px){.grid4{grid-template-columns:1fr}.grid4 div,.grid4 div+div{padding:32px 0;border-left:0;border-bottom:1px solid var(--line)}.src,.card{padding:28px 24px}.res{padding-top:32px}.rows li,.score,.res .lbl{padding-left:24px;padding-right:24px}.rows li{grid-template-columns:14px minmax(0,1fr);gap:4px 14px;padding-top:14px;padding-bottom:14px}.hero{padding:72px 0 72px}.hero .lede{margin-top:28px}.cta{margin-top:40px}.cta .btn{flex:1 1 100%;justify-content:center;min-height:50px}.words ul{gap:14px 28px}.labels li{padding:26px 0}.close{gap:48px}.rows span{grid-column:2}.wide img{aspect-ratio:4/3}.fcols{grid-template-columns:1fr}.dots{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+ <a class="brand" href="/"><img src="/favicon.svg" alt="">BriefReady</a>
+ <nav class="links" aria-label="Sections"><a href="#how">How it works</a><a href="#use">Connector</a><a href="https://github.com/arghya349/hcktn">GitHub</a></nav>
+ <a class="btn pri sm" href="/app">Open app</a>
+</div></header>
+
+<main>
+<div class="wrap">
+ <section class="hero">
+  <h1>Know what the client actually asked for.</h1>
+  <p class="lede">Paste a project request. BriefReady separates what is confirmed from what is unclear or missing, quotes the client’s own words, and drafts the brief and the questions to send back.</p>
+  <div class="cta"><a class="btn pri" href="/app">Open the web app</a><a class="btn arrow" href="#use">Connect to Claude </a></div>
+ </section>
+
+ <div class="frame" aria-label="BriefReady reading a sample request">
+  <div class="fbar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b>Live example</b><span id="demoTabs" role="group" aria-label="Sample requests"></span></div>
+  <div class="fbody">
+   <div class="src"><span class="lbl">Client request</span><p id="demoText"></p></div>
+   <div class="res"><span class="lbl">Review</span><div class="score" id="demoScore"></div><ul class="rows" id="demoRows"></ul></div>
+  </div>
+ </div>
+
+ <div class="words">
+  <p>Words that start arguments later, flagged before work begins</p>
+  <ul><li>modern</li><li>quickly</li><li>ASAP</li><li>simple</li><li>around ₹40,000</li><li>maybe later</li><li>etc.</li></ul>
+ </div>
+</div>
+
+<section class="band"><div class="wrap">
+ <figure class="wide"><img src="/img/icarus.jpg" alt="A construction worker swings on a steel cable high above New York during the building of the Empire State Building" loading="lazy" width="1915" height="1515"><figcaption>Lewis Hine, Icarus, Empire State Building, 1930. The Metropolitan Museum of Art.</figcaption></figure>
+ <div class="state">
+  <h2>Projects go wrong at the brief, not the build.</h2>
+  <p>“Build a modern website quickly” leaves out the pages, the features, who writes the content and what “quickly” means. Guessing those details is how a client and a builder end up expecting different things. BriefReady makes the gaps visible before anyone starts.</p>
+ </div>
+</div></section>
+
+<section class="band" id="how"><div class="wrap">
+ <div class="split">
+  <div>
+   <span class="eyebrow">How it works</span>
+   <h2>Every point gets one of three labels.</h2>
+   <p class="lede">Thirteen things a project needs before it starts, from pages and features to deadline, budget and who signs off. Each one is labelled and traced back to the request.</p>
+   <ul class="labels">
+    <li><svg class="si c" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.2"/><path d="M4.4 7.2l1.8 1.8 3.5-3.7"/></svg><div><h3>Confirmed</h3><p>Stated clearly. The brief uses it and quotes the words it came from.</p></div></li>
+    <li><svg class="si u" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M7 3.6a3.4 3.4 0 0 1 0 6.8z"/></svg><div><h3>Unclear</h3><p>Mentioned, but vague or hedged. It needs the client’s decision.</p></div></li>
+    <li><svg class="si m" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/></svg><div><h3>Missing</h3><p>Not mentioned at all. It becomes a question, never an assumption.</p></div></li>
+   </ul>
+  </div>
+  <figure class="portrait"><img src="/img/mechanic.jpg" alt="A mechanic leans into a large wrench to tighten a bolt on a steam pump" loading="lazy" width="1100" height="1531"><figcaption>Lewis Hine, Power house mechanic working on steam pump, 1920.</figcaption></figure>
+ </div>
+ <div class="grid4">
+  <div><h3>Quotes, not guesses</h3><p>Every confirmed point shows the exact phrase it came from. Click it to find it in the request.</p></div>
+  <div><h3>Vague words flagged</h3><p>“Modern”, “simple”, “ASAP” and hedges like “maybe” are caught and turned into questions.</p></div>
+  <div><h3>Answers close the loop</h3><p>When the client replies, add their answer and the point moves to Confirmed.</p></div>
+  <div><h3>Ready to send</h3><p>Copy the brief, the checklist or the questions, or download the brief as Markdown.</p></div>
+ </div>
+</div></section>
+
+<section class="band" id="use"><div class="wrap">
+ <span class="eyebrow">Two ways in</span>
+ <h2>Use it where you already work.</h2>
+ <div class="two">
+  <div class="card">
+   <h3>Claude connector</h3>
+   <p>An MCP server Claude can call. Share a client’s message in a chat and Claude gets the review, the brief and the questions, with every quote intact.</p>
+   <div class="code"><code id="cmd">claude mcp add --transport http briefready https://briefreadyapp.vercel.app/api/mcp</code><button class="btn sm" data-copy="cmd">Copy</button></div>
+   <ol class="steps">
+    <li><b>Claude Code:</b> run the command above.</li>
+    <li><b>Claude app:</b> Settings, Connectors, Add custom connector, then paste <span id="url">https://briefreadyapp.vercel.app/api/mcp</span></li>
+   </ol>
+   <div class="grow"></div>
+   <div class="tools"><span>review_request</span><span>draft_brief</span><span>client_questions</span></div>
+  </div>
+  <div class="card">
+   <h3>Web app</h3>
+   <p>Paste a request, record the client’s answers, edit the brief and copy the questions. Your briefs stay in your browser.</p>
+   <p>Add a Groq API key for a deeper reading by AI, or skip it and use the built-in rules. Either way, every point quotes the request.</p>
+   <div class="grow"></div>
+   <div><a class="btn pri arrow" href="/app">Open the web app </a></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band"><div class="wrap close">
+ <figure><img src="/img/empire.jpg" alt="A steelworker rests on a girder high above Manhattan, with the Chrysler Building behind him" loading="lazy" width="1530" height="1232"><figcaption>Lewis Hine, Empire State Building, 1930–31. The Metropolitan Museum of Art.</figcaption></figure>
+ <div>
+  <h2>Start from what they actually said.</h2>
+  <div class="cta"><a class="btn pri" href="/app">Open the web app</a><a class="btn" href="https://github.com/arghya349/hcktn">View source</a></div>
+ </div>
+</div></section>
+</main>
+
+<footer><div class="wrap fcols">
+ <div><a class="brand" href="/"><img src="/favicon.svg" alt="">BriefReady</a><p>Nothing you paste is stored on a server.</p></div>
+ <div><h4>Product</h4><a href="/app">Web app</a><a href="#use">Claude connector</a><a href="#how">How it works</a></div>
+ <div><h4>Resources</h4><a href="https://github.com/arghya349/hcktn">GitHub</a><a href="/api/mcp">MCP endpoint</a></div>
+ <div><h4>Photographs</h4><p>Lewis Hine, 1920–1931. The Metropolitan Museum of Art and Wikimedia Commons, public domain.</p></div>
+</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/engine.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICO={c:'<svg class="si c" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.2"/><path d="M4.4 7.2l1.8 1.8 3.5-3.7"/></svg>',u:'<svg class="si u" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M7 3.6a3.4 3.4 0 0 1 0 6.8z"/></svg>',m:'<svg class="si m" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/></svg>'};
+const DEMOS=[
+ ['One line','Build a modern website quickly.'],
+ ['Bakery',"Hi! We need a modern website for our bakery quickly. Should have a home page, menu, about us and contact page. We'd like people to be able to order cakes online and maybe a blog later. Our logo is ready. Budget is around ₹40,000. Can you do it ASAP?"],
+ ['Studio',"We're a 6-person architecture studio in Pune. We need a 5-page website (Home, Projects, Studio, Journal, Contact) on Webflow so our team can update projects ourselves. We will provide all photos and project text by 10 January. Launch date is 1 February 2027. Budget: $3,000."]
+];
+const SHOW=['type','pages','features','content','design','deadline','budget','done'];
+function show(i){const t=DEMOS[i][1],A=analyse(t);
+ let h='',p=0;for(const x of A.hits){if(x.a<p)continue;h+=esc(t.slice(p,x.a))+`<mark class="${x.f==='out'?'o':x.kind}">${esc(t.slice(x.a,x.b))}</mark>`;p=x.b}
+ $('#demoText').innerHTML=h+esc(t.slice(p));
+ const n=FIELDS.filter(f=>A.fields[f.id].status==='c').length;
+ $('#demoScore').innerHTML=`${n}<span>of ${FIELDS.length} points confirmed</span>`;
+ $('#demoRows').innerHTML=SHOW.map(id=>{const f=FIELDS.find(x=>x.id===id),s=A.fields[id],v=s.status==='m'?'Not mentioned':s.items.map(it=>it.vague?'“'+it.q+'”':it.v).join(', ');
+  return `<li>${ICO[s.status]}<b>${esc(f.label)}</b><span>${esc(v)}</span></li>`}).join('');
+ document.querySelectorAll('#demoTabs button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))}
+$('#demoTabs').innerHTML=DEMOS.map((d,i)=>`<button type="button" data-i="${i}">${esc(d[0])}</button>`).join('');
+$('#demoTabs').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)show(+b.dataset.i)});
+show(1);
+const url=/^https?:$/.test(location.protocol)&&!/localhost|127\.0\.0\.1/.test(location.host)?location.origin+'/api/mcp':'https://briefreadyapp.vercel.app/api/mcp';
+$('#cmd').textContent='claude mcp add --transport http briefready '+url;$('#url').textContent=url;
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;
+ try{await navigator.clipboard.writeText($('#'+b.dataset.copy).textContent);toast('Command copied')}catch(_){toast('Copy was blocked. Select the command and copy it.')}});
+}
+</script>
+</body>
+</html>

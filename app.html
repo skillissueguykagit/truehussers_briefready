@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BriefReady app</title>
+<meta name="description" content="Paste a client's project request and get an editable draft brief: Confirmed, Unclear and Missing points with quotes, the client's answers, a checklist and the questions to send.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="bar">
+ <a class="brand" href="/" aria-label="BriefReady home"><img src="/favicon.svg" alt="">BriefReady</a>
+ <nav class="crumbs" aria-label="Location"><a href="#" id="toStart">Briefs</a><span id="crumbDoc" hidden><span class="sep">/</span><b id="crumbT"></b></span></nav>
+ <div class="bar-r">
+  <button class="chip" id="aiChip" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="aiLabel">Built-in rules</span></button>
+  <button class="btn pri sm" id="newBtn">New brief<kbd>N</kbd></button>
+ </div>
+ <div class="pop" id="keyPop" role="dialog" aria-label="Groq API key" hidden>
+  <h3>Groq API key</h3>
+  <p id="popNote">Optional. With a key, Groq reads each request. Without one, BriefReady uses its built-in rules.</p>
+  <form class="keyform" data-where="pop" autocomplete="off"><input type="password" placeholder="gsk_…" aria-label="Groq API key" spellcheck="false"><button class="btn pri sm">Use key</button></form>
+  <div class="keyon" hidden><span id="popKey"></span><button class="btn sm" data-act="delkey">Remove key</button></div>
+  <p class="fine">Saved in this browser only. Sent through BriefReady to Groq when you review. Grok (xai-…) keys work too.</p>
+ </div>
+</header>
+
+<main id="start" class="start">
+ <div class="col">
+  <section class="keycard" id="keyCard" hidden>
+   <div class="kc-text"><h2>Add your Groq API key</h2><p>Optional. With a key, Groq reads each request for you. Without one, BriefReady uses its built-in rules. Either way, every point quotes the request.</p></div>
+   <form class="keyform" data-where="card" autocomplete="off"><input type="password" placeholder="gsk_…" aria-label="Groq API key" spellcheck="false"><button class="btn pri">Use key</button><button type="button" class="btn ghost" data-act="skipkey">Skip for now</button></form>
+   <p class="fine">Saved in this browser only. Free keys at console.groq.com. Grok (xai-…) keys work too.</p>
+  </section>
+
+  <h1>New brief</h1>
+  <p class="sub">Paste the client’s message exactly as they sent it.</p>
+  <div class="composer">
+   <textarea id="reqIn" placeholder="Hi! We need a modern website for our bakery quickly…" aria-label="Client request"></textarea>
+   <div class="cbar">
+    <div class="samples"><span>Try a sample</span><span id="sampleBtns"></span></div>
+    <span class="count" id="reqCount"></span>
+    <button class="btn pri" id="reviewBtn"><span>Review request</span><kbd>⌘↵</kbd></button>
+   </div>
+  </div>
+
+  <section class="recent" id="recent" hidden>
+   <h3>Recent briefs</h3>
+   <ul id="recentList"></ul>
+  </section>
+ </div>
+</main>
+
+<main id="doc" class="doc" hidden>
+ <div class="dhead">
+  <input id="title" class="title" aria-label="Brief title">
+  <div class="summary">
+   <div class="big" id="big"></div>
+   <div class="cells" id="cells" aria-label="Readiness by point"></div>
+   <div class="counts" id="counts"></div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+   <button role="tab" id="t-review" aria-controls="p-review" aria-selected="true">Review<b class="ct"></b></button>
+   <button role="tab" id="t-brief" aria-controls="p-brief" aria-selected="false">Brief</button>
+   <button role="tab" id="t-check" aria-controls="p-check" aria-selected="false">Checklist<b class="ct"></b></button>
+   <button role="tab" id="t-qs" aria-controls="p-qs" aria-selected="false">Questions<b class="ct"></b></button>
+  </nav>
+ </div>
+
+ <div class="dbody">
+  <div class="panes">
+   <section role="tabpanel" id="p-review" aria-labelledby="t-review">
+    <div class="phead"><p>Open a point to see the client’s words. When they reply, add their answer to confirm it.</p><button class="btn sm" id="expandAll">Expand all</button></div>
+    <div id="review"></div>
+   </section>
+
+   <section role="tabpanel" id="p-brief" aria-labelledby="t-brief" hidden>
+    <div class="phead"><p id="bmeta"></p><div class="acts"><button class="btn sm" data-copy="brief">Copy</button><button class="btn sm" id="dlBrief">Download .md</button></div></div>
+    <div id="brief"></div>
+   </section>
+
+   <section role="tabpanel" id="p-check" aria-labelledby="t-check" hidden>
+    <div class="phead"><p>Built only from confirmed details. Greyed lines wait on the client.</p><div class="acts"><button class="btn sm" data-copy="check">Copy</button></div></div>
+    <ul class="cl" id="check"></ul>
+    <form class="add" id="addForm"><input id="addIn" placeholder="Add a deliverable" aria-label="New deliverable"><button class="btn sm">Add</button></form>
+   </section>
+
+   <section role="tabpanel" id="p-qs" aria-labelledby="t-qs" hidden>
+    <div class="phead"><p>Most important first. Ticked questions go into the message.</p><div class="acts"><button class="btn sm" data-copy="qs">Copy message</button><a class="btn sm" id="mailQs" href="#">Email</a></div></div>
+    <textarea class="ta intro" id="intro" aria-label="Message opening" rows="2"></textarea>
+    <ol class="qs" id="qs"></ol>
+    <p class="qsign">Thanks!</p>
+   </section>
+  </div>
+
+  <aside class="reqcard" id="reqCard" aria-labelledby="reqH">
+   <div class="rhead"><h2 id="reqH">Client request</h2><button class="btn sm ghost" id="editReq">Edit</button></div>
+   <div id="marked" tabindex="0"></div>
+   <div id="reqEdit" hidden>
+    <textarea id="reqEditIn" aria-label="Edit client request"></textarea>
+    <div class="acts"><button class="btn pri sm" id="rerun">Review again<kbd>⌘↵</kbd></button><button class="btn sm ghost" id="cancelEdit">Cancel</button></div>
+    <p class="fine">Answers and your edits are kept.</p>
+   </div>
+   <p class="legend"><span class="lc">Confirmed</span><span class="lu">Unclear</span><span class="lo">Ruled out</span></p>
+   <p class="fine" id="readBy"></p>
+  </aside>
+ </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
+
+<script src="/engine.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
