@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions about your project · BriefReady</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="client">
+<header class="bar"><span class="brand"><img src="/favicon.svg" alt="">BriefReady</span><span class="bar-note">Questions from your designer or developer</span></header>
+
+<main class="cpage">
+ <div class="ccol" id="loading"><p class="sub">Opening the questions…</p></div>
+
+ <div class="ccol" id="bad" hidden>
+  <h1>This link doesn’t open</h1>
+  <p class="sub">It may have been cut short when it was copied. Ask the person who sent it for the full link.</p>
+ </div>
+
+ <form class="ccol" id="form" hidden autocomplete="off">
+  <p class="eyebrow-s" id="who"></p>
+  <h1 id="ctitle"></h1>
+  <p class="cintro" id="cintro"></p>
+  <p class="fine cnote">Answer what you can. If you haven’t decided something yet, tick “Not sure yet” and it stays open; nothing will be guessed. Your answers stay on this device until you send them.</p>
+  <ol class="cqs" id="cqs"></ol>
+  <div class="cname"><label for="cname">Your name <span>(optional)</span></label><input id="cname" placeholder="So they know who answered"></div>
+  <div class="csend"><button class="btn pri" id="sendBtn">Send my answers</button><span class="fine" id="progress"></span></div>
+ </form>
+
+ <div class="ccol" id="done" hidden>
+  <h1>Your answers are ready</h1>
+  <p class="sub" id="doneNote"></p>
+  <div class="acts dacts"><a class="btn pri" id="mailBack" href="#">Email my answers</a><button class="btn" id="copyBack" type="button">Copy answer link</button><button class="btn ghost" id="editAgain" type="button">Change an answer</button></div>
+  <h3 class="ch3">What you answered</h3>
+  <ol class="csum" id="csum"></ol>
+ </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
+<script src="/link.js"></script>
+<script src="/answer.js"></script>
+</body>
+</html>

@@ -227,4 +227,99 @@ function checklistOf(A){const L=[],F=A.fields,c=id=>F[id].items.filter(i=>i.kind
  if(open('done'))t.push('Definition of done: To be confirmed');
  return [...L.map(x=>({t:x,ok:false})),...t.map(x=>({t:x,ok:false,tbc:true}))]}
 
-if(typeof module!=='undefined')module.exports={analyse,questions,briefOf,checklistOf,FIELDS};
+/* ---------- client replies, changes of mind and scope ---------- */
+// words that point a clause at a field when no rule fires
+const CUE={
+ content:/\b(?:text|copy|content|photos?|images?|pictures?|write|writes|writing|wording|videos?|descriptions?)\b/i,
+ budget:/(?:₹|\$|€|£|\b(?:budget|price|cost|pay|rupees|lakhs?|fee|quote|estimate)\b)/i,
+ deadline:/\b(?:deadline|launch|go live|live by|date|diwali|asap|ready by|need it|weeks?|months?)\b/i,
+ pages:/\b(?:pages?|sections?|screens?|home ?page)\b/i,
+ features:/\b(?:form|booking|payments?|checkout|login|blog|newsletter|gallery|search|chat|whatsapp|map|feature|ordering|cms)\b/i,
+ design:/\b(?:logo|colou?rs?|fonts?|brand(?:ing)?|look|style|design|theme)\b/i,
+ platform:/\b(?:wordpress|shopify|webflow|wix|domain|hosting|server|platform)\b/i,
+ devices:/\b(?:mobile|phones?|tablets?|desktop|responsive|devices?)\b/i,
+ revisions:/\b(?:revisions?|rounds?|changes|edits|support|maintenance)\b/i,
+ roles:/\b(?:approves?|approval|sign[- ]off|decides?|feedback|in charge|point of contact)\b/i,
+ done:/\b(?:finished|complete|handover|hand over|deliver(?:ed|ables?)?)\b/i,
+ goal:/\b(?:audience|customers?|visitors?|target|aim|goal|so that)\b/i,
+ type:/\b(?:website|site|app|online store|landing page|portal)\b/i
+};
+const norm=v=>String(v||'').toLowerCase().replace(/^(?:page|feature|platform|budget|build|reference|reference site|domain|use existing|content due):\s*/,'').replace(/^use existing\s+/,'').replace(/[“”"'.]/g,'').trim();
+function clauses(t){const out=[];
+ for(const g of segments(t)){const re=/,(?!\d{3})\s*(?:and\s+|but\s+)?|;\s*|\s+(?:and|but|also|plus|though)\s+(?=(?:we|i|my|our|the|it|you|they|he|she|can|please|budget|no|also|there|let|that|for)\b)/gi;let a=0,m;
+  const push=(x,y)=>{const raw=g.t.slice(x,y),lead=raw.length-raw.trimStart().length,tx=raw.trim().replace(/[.!?;,]+$/,'');if(tx.length>1)out.push({s:g.s+x+lead,e:g.s+x+lead+tx.length,t:tx})};
+  while((m=re.exec(g.t))){push(a,m.index);a=m.index+m[0].length}push(a,g.t.length)}
+ return out}
+function amounts(t){const out=new Set(),re=new RegExp(MONEY,'gi');let m;
+ while((m=re.exec(String(t||'')))){const n=m[0].match(/(\d[\d,]*(?:\.\d+)?)\s?(k|lakhs?|lacs?|l|cr|crore)?/i);if(!n)continue;
+  const x=parseFloat(n[1].replace(/,/g,''))*({k:1e3,l:1e5,lakh:1e5,lakhs:1e5,lac:1e5,lacs:1e5,cr:1e7,crore:1e7}[(n[2]||'').toLowerCase()]||1);out.add(Math.round(x))}
+ return out}
+function dates(t){const out=new Set(),re=new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MON}|may)|\\b(${MON}|may)\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`,'gi');let m;
+ while((m=re.exec(String(t||''))))out.add((+(m[1]||m[4]))+' '+(m[2]||m[3]).slice(0,3).toLowerCase());return out}
+const counts=t=>new Set([...String(t||'').matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[- ](?:pages?|screens?|rounds?|revisions?))/gi)].map(m=>NUM[m[1].toLowerCase()]||+m[1]));
+const differ=(a,b)=>a.size&&b.size&&![...b].some(x=>a.has(x));
+/* What the client has said so far for one field: values, quotes, numbers. */
+function knownOf(A,f){const s=A.fields[f],items=s.items;
+ const text=items.map(i=>i.answered?i.v:(i.q||i.v)).join(' · ');
+ return {status:s.status,answered:s.answered||'',vals:new Set(items.filter(i=>!i.vague).map(i=>norm(i.v))),text,label:s.answered||items.filter(i=>!i.answered).map(i=>i.vague?'“'+i.q+'”':i.v).join(', ')}}
+/* Map a client's free-form reply onto the 13 points.
+   Returns proposals (one per point, with the client's words) and the clauses it could not place. */
+function matchReply(reply,A){const R=analyse(reply),cl=clauses(reply),by=new Map(),used=new Set();
+ const at=i=>cl.findIndex(c=>i>=c.s&&i<c.e+1);
+ for(const h of R.hits){let f=h.f==='out'?'features':h.f;
+  let a=at(h.a),b=at(Math.max(h.a,h.b-1));if(a<0)continue;if(b<a)b=a;
+  const p=by.get(f)||{f,cl:new Set(),hits:[]};for(let k=a;k<=b;k++){p.cl.add(k);used.add(k)}p.hits.push({...h,removed:h.f==='out'});by.set(f,p)}
+ cl.forEach((c,k)=>{if(used.has(k))return;let best=null,score=0;
+  for(const [f,re] of Object.entries(CUE)){const n=(c.t.match(new RegExp(re.source,'gi'))||[]).length;if(n>score){score=n;best=f}}
+  if(!best)return;const p=by.get(best)||{f:best,cl:new Set(),hits:[]};p.cl.add(k);used.add(k);by.set(best,p)});
+ const props=FIELDS.filter(f=>by.has(f.id)).map(F=>{const p=by.get(F.id),idx=[...p.cl].sort((x,y)=>x-y),text=idx.map(k=>cl[k].t).join('. ').replace(/^\w/,c=>c.toUpperCase());
+  const firm=p.hits.filter(h=>h.kind==='c'),vague=p.hits.filter(h=>h.kind==='u'&&!firm.length);
+  const K=knownOf(A,F.id),vals=new Set(firm.map(h=>norm(h.removed?'no '+h.v:h.v)));
+  let status=K.status==='m'?'new':K.status==='u'?'answers':'same',conflict='';
+  const num=[[amounts,'amount'],[dates,'date'],[counts,'number']];
+  for(const [fn,what] of num){if(differ(fn(K.text+' '+K.answered),fn(text))){status='change';conflict=`The ${what} differs from what the client said before.`;break}}
+  if(status==='same'&&vals.size&&![...vals].every(v=>K.vals.has(v)))status='change';
+  if(status==='same'&&!vals.size&&K.answered&&norm(K.answered)!==norm(text))status='change';
+  if(p.hits.some(h=>h.removed)&&K.status!=='m'){status='change';conflict=conflict||'The client now rules this out.'}
+  // for lists (features, pages) keep the confirmed items the reply does not touch
+  let full=text;if(['features','pages'].includes(F.id)){const gone=new Set(p.hits.filter(h=>h.removed).map(h=>norm(h.v))),low=text.toLowerCase();
+   if(K.answered&&!gone.size){if(!low.includes(K.answered.toLowerCase()))full=K.answered.replace(/[.\s]+$/,'')+'. '+text}else{const kept=A.fields[F.id].items.filter(i=>i.kind==='c'&&!i.answered&&!gone.has(norm(i.v))&&!low.includes(norm(i.v))).map(i=>i.v);if(kept.length)full=kept.join(', ')+'. '+text}}
+  return {f:F.id,label:F.label,text:full,quotes:idx.map(k=>cl[k].t),kind:vague.length?'u':'c',why:vague[0]?.why||'',status,conflict,was:K.label,wasStatus:K.status}});
+ const CHAT=/^(?:hi|hello|hey|dear\b.*|thanks?(?: a lot| so much)?|thank you(?: so much)?|cheers|regards|best(?: regards)?|kind regards|warm regards|hope (?:you(?:'re| are)|all is) (?:well|good)|ok(?:ay)?|sure|great|sounds good|awesome|perfect|yes|no worries)\W*$/i;
+ return {props,loose:cl.filter((c,k)=>!used.has(k)&&!CHAT.test(c.t)).map(c=>c.t)}}
+
+/* The agreed scope: everything confirmed in the request plus the client's answers. */
+function agreedOf(A){const yes={},open={},no=new Set(A.out.map(h=>norm(h.v))),add=(o,f,v)=>{(o[f]=o[f]||new Set).add(norm(v))};
+ for(const f of FIELDS){const s=A.fields[f.id];
+  for(const i of s.items){if(i.answered){const X=analyse(i.v);for(const h of X.hits){if(h.f==='out')no.add(norm(h.v));else if(h.kind==='c')add(yes,h.f,h.v)}add(yes,f.id,i.v)}
+   else if(i.kind==='c')add(yes,f.id,i.v);else if(!i.vague)add(open,f.id,i.v)}}
+ return {yes,open,no}}
+const SYN={'online store':/\b(?:shop|store|e-?commerce|sell(?:ing)?|checkout|cart)\b/i,'blog':/\b(?:blog|articles|posts)\b/i,'online payments':/\b(?:payments?|checkout|pay)\b/i};
+const SCOPE=['type','pages','features','content','design','platform','devices','done'];
+const ASKS=/\b(?:add|adding|also|another|one more|extra|additional|include|can (?:we|you)|could (?:we|you)|would like|we(?:'d| would) like|want|need|please make|instead)\b/i;
+/* Check a new client message against the agreed scope. */
+function scopeCheck(A,msg){const G=agreedOf(A),M=analyse(msg),cl=clauses(msg),out=[],covered=new Set();
+ const clauseOf=h=>cl.find(c=>h.a>=c.s&&h.a<=c.e)||{t:h.q};
+ const agreedText=f=>{const s=A.fields[f];return s.answered||s.items.filter(i=>i.kind==='c').map(i=>i.v).join('; ')};
+ for(const h of M.hits){const c=clauseOf(h);if(h.vague)continue;covered.add(c.t);
+  if(h.f==='out'){out.push({kind:'drop',f:'features',label:'Removed',v:h.v,quote:c.t});continue}
+  if(h.f==='type'&&h.generic)continue;const v=norm(h.v),F=FL_[h.f];
+  if(SCOPE.includes(h.f)){
+   if(G.yes[h.f]?.has(v)){out.push({kind:'in',f:h.f,label:F.label,v:h.v,quote:c.t});continue}
+   const kind=G.no.has(v)?'excluded':'new';out.push({kind,f:h.f,label:F.label,v:h.v,quote:c.t,agreed:agreedText(h.f)||'Not in the agreed scope'});continue}
+  const was=agreedText(h.f);const num=h.f==='budget'?differ(amounts(was),amounts(h.q)):h.f==='deadline'?differ(dates(was),dates(h.q))||(!dates(h.q).size&&!!was&&norm(was)!==v):h.f==='revisions'?differ(counts(was),counts(h.q)):false;
+  if(num||(!was&&['deadline','budget','revisions'].includes(h.f)))out.push({kind:'change',f:h.f,label:F.label,v:h.v,quote:c.t,agreed:was||'Not agreed yet'});
+  else out.push({kind:'in',f:h.f,label:F.label,v:h.v,quote:c.t})}
+ for(const c of cl){if(covered.has(c.t)||!ASKS.test(c.t))continue;
+  const ex=[...G.no].find(v=>(SYN[v]||new RegExp('\\b'+v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i')).test(c.t));
+  if(ex){out.push({kind:'excluded',f:'features',label:'Ruled out earlier',v:cap(ex),quote:c.t,agreed:'Left out of the agreed scope'});continue}
+  out.push({kind:'unknown',f:null,label:'Possible new request',v:c.t,quote:c.t,agreed:'Not covered by the agreed scope'})}
+ const seen=new Set();return out.filter(x=>{const k=x.kind+'|'+norm(x.v);return !seen.has(k)&&seen.add(k)})}
+/* A polite change-request message for the items outside scope. */
+function changeRequest(items,{title='the project',date='',name=''}={}){const xs=items.filter(x=>['new','excluded','change','unknown'].includes(x.kind));
+ if(!xs.length)return '';
+ const line=x=>x.kind==='change'?`- ${x.label}: ${x.v} (agreed: ${x.agreed})`:x.kind==='excluded'?`- ${x.v}: we agreed to leave this out (you wrote “${x.quote}”)`:x.kind==='unknown'?`- “${x.quote}”`:`- ${x.v} (you wrote “${x.quote}”)`;
+ return `Hi${name?' '+name:''}, thanks for the message.\n\nTo keep us on the same page: ${date?`on ${date} `:''}we agreed the scope for ${title}. A few things in your message go beyond it:\n\n${xs.map(line).join('\n')}\n\nThese are new work, so I'll send a separate estimate for the extra time and cost before starting on them. Everything already agreed stays on track.\n\nShall I go ahead with the estimate?`}
+const FL_=Object.fromEntries(FIELDS.map(f=>[f.id,f]));
+
+if(typeof module!=='undefined')module.exports={analyse,questions,briefOf,checklistOf,FIELDS,matchReply,agreedOf,scopeCheck,changeRequest,clauses,segments};

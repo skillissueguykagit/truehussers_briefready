@@ -25,9 +25,22 @@ Rules:
 - "excluded" is only for things the client explicitly says they do not want.
 - One item per distinct fact. Use only the field ids listed above.`;
 
-async function chat(p,key,model,text){
+const SYSTEM_REPLY=`A freelancer sent a client questions about a project. You map the client's reply onto the project points. You never invent anything.
+Points (id: label):
+${FIELDS.map(f=>`- ${f.id}: ${f.label}`).join('\n')}
+
+Return JSON only, in exactly this shape:
+{"answers":[{"field":"<id>","quote":"<exact words from the reply that answer this point>","kind":"c"|"u","why":"<only for u: why it is still not settled>"}]}
+
+Rules:
+- "quote" must be copied character for character from the reply: the clause that answers the point.
+- kind "c" when the reply settles the point firmly; "u" when it is still vague or hedged (soon, maybe, around, before an event).
+- A sentence may answer several points: give one entry per point, each with its own quote.
+- Leave out small talk and anything that answers no point. Use only the field ids listed above.`;
+
+async function chat(p,key,model,text,mode){
  return fetch(p.base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-  body:JSON.stringify({model,temperature:0,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:'Client request:\n"""\n'+text+'\n"""'}]})})}
+  body:JSON.stringify({model,temperature:0,response_format:{type:'json_object'},messages:[{role:'system',content:mode==='reply'?SYSTEM_REPLY:SYSTEM},{role:'user',content:(mode==='reply'?'Client reply:':'Client request:')+'\n"""\n'+text+'\n"""'}]})})}
 async function fallbackModel(p,key){
  try{const r=await fetch(p.base+'/models',{headers:{Authorization:'Bearer '+key}});if(!r.ok)return null;
   const ids=((await r.json()).data||[]).map(m=>m.id).filter(id=>p.pick.test(id)&&!/vision|image|imagine|guard|whisper|tts/i.test(id));
@@ -38,14 +51,14 @@ module.exports=async(req,res)=>{
  const send=(code,obj)=>{res.statusCode=code;res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(obj))};
  if(req.method!=='POST')return send(405,{error:'Use POST'});
  let b=req.body;if(typeof b==='string'){try{b=JSON.parse(b)}catch(e){b=null}}
- const key=String(b?.key||'').trim(),text=String(b?.text||'');
+ const key=String(b?.key||'').trim(),text=String(b?.text||''),mode=b?.mode==='reply'?'reply':'request';
  if(!key)return send(400,{error:'Add an API key.'});
  if(!text.trim())return send(400,{error:'Paste a request first.'});
  if(text.length>20000)return send(400,{error:'The request is too long (over 20,000 characters).'});
  const id=providerOf(key),p=PROVIDERS[id];let model=String(b?.model||'').trim()||p.model;
  try{
-  let r=await chat(p,key,model,text);
-  if(!r.ok&&(r.status===400||r.status===404)&&!b?.model){const m=await fallbackModel(p,key);if(m&&m!==model){model=m;r=await chat(p,key,model,text)}}
+  let r=await chat(p,key,model,text,mode);
+  if(!r.ok&&(r.status===400||r.status===404)&&!b?.model){const m=await fallbackModel(p,key);if(m&&m!==model){model=m;r=await chat(p,key,model,text,mode)}}
   if(!r.ok)return send(r.status===401||r.status===403?401:502,{error:`${p.name} said: ${await msgOf(r)}`,provider:p.name,model});
   const j=await r.json(),raw=j.choices?.[0]?.message?.content||'';
   let result;try{result=JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,''))}catch(e){return send(502,{error:`${p.name} did not return readable JSON.`,provider:p.name,model})}
